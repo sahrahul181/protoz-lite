@@ -1,6 +1,6 @@
 # protoz-lite
 
-A compact, zero-heap-allocation Protocol Buffers code generator and comptime wire runtime for **Zig 0.17.0+**.
+A compact, zero-heap-allocation Protocol Buffers code generator and comptime wire runtime for **Zig 0.17.1**.
 
 `protoz-lite` generates minimal Zig data structs paired with a small comptime `_pb` field descriptor table—no per-message encode/decode boilerplate, no arena/allocator required on the wire hot path, and direct zero-copy views into the incoming packet buffer.
 
@@ -28,13 +28,13 @@ A compact, zero-heap-allocation Protocol Buffers code generator and comptime wir
 | [`pb_rt.zig`](pb_rt.zig) | Zero-allocation wire runtime, comptime dispatch engine, and JSON logger |
 | [`pb_gen.zig`](pb_gen.zig) | Standalone `.proto` to `.pb.zig` code generator CLI |
 | [`build.zig`](build.zig) | Build script wiring `pb_gen`, `pb_rt`, and the example |
-| [`build.zig.zon`](build.zig.zon) | Zig package manifest (`protoz_lite`, minimum Zig `0.17.0`) |
+| [`build.zig.zon`](build.zig.zon) | Zig package manifest (`protoz_lite`, minimum Zig `0.17.1`) |
 | [`example/telemetry.proto`](example/telemetry.proto) | Example Proto3 schema (enums, nested messages, maps, oneofs, self-cycle) |
 | [`example/main.zig`](example/main.zig) | Runnable stack-only encode/decode/JSON example and round-trip test |
 
 ## Quick Start
 
-Requires **Zig 0.17.0** (or newer).
+Requires **Zig 0.17.1**.
 
 ```sh
 # Build pb_gen and the example binary into zig-out/bin/
