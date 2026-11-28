@@ -11,6 +11,7 @@ const AstEnumVal = struct { name: []const u8, number: i32 };
 const AstEnum = struct { name: []const u8, values: []AstEnumVal };
 const AstMessage = struct {
     name: []const u8,
+    msg_id: ?u32 = null,
     fields: []AstField,
     maps: []AstMap,
     oneofs: []AstOneof,
@@ -179,6 +180,28 @@ const Parser = struct {
         return if (n == 0) error.InvalidNumber else n;
     }
 
+    fn parseMsgIdOption(self: *Parser) ParseError!?u32 {
+        _ = self.adv(); // consume "option"
+        const is_paren = self.cur.kind == .lparen;
+        if (is_paren) _ = self.adv();
+
+        var is_msg_id = false;
+        if (self.cur.kind == .ident or self.cur.kind == .dot) {
+            const name = try self.parseQualIdent();
+            is_msg_id = std.mem.eql(u8, name, "msg_id") or std.mem.endsWith(u8, name, ".msg_id");
+        }
+        if (is_paren and self.cur.kind == .rparen) _ = self.adv();
+
+        if (is_msg_id and self.cur.kind == .eq and self.p1.kind == .number) {
+            _ = self.adv(); // consume '='
+            const n = std.math.cast(u32, try parseInt(self.adv().text)) orelse return error.InvalidNumber;
+            _ = try self.expect(.semi);
+            return n;
+        }
+        try self.skipUntilSemi();
+        return null;
+    }
+
     fn parseFieldOpts(self: *Parser) ParseError!?bool {
         if (self.cur.kind != .lbracket) return null;
         _ = self.adv();
@@ -288,6 +311,7 @@ const Parser = struct {
     fn parseMessage(self: *Parser) ParseError!AstMessage {
         const name = (try self.expect(.ident)).text;
         _ = try self.expect(.lbrace);
+        var msg_id: ?u32 = null;
         var fields: std.ArrayList(AstField) = .empty;
         var maps: std.ArrayList(AstMap) = .empty;
         var oneofs: std.ArrayList(AstOneof) = .empty;
@@ -332,7 +356,9 @@ const Parser = struct {
                 _ = try self.parseFieldOpts();
                 _ = try self.expect(.semi);
                 try maps.append(self.arena, .{ .key_type = kt, .value_type = vt, .name = mname, .number = num });
-            } else if ((isId(self.cur, "option") or isId(self.cur, "reserved") or isId(self.cur, "extensions")) and self.p1.kind != .eq) {
+            } else if (isId(self.cur, "option") and self.p1.kind != .eq) {
+                if (try self.parseMsgIdOption()) |id| msg_id = id;
+            } else if ((isId(self.cur, "reserved") or isId(self.cur, "extensions")) and self.p1.kind != .eq) {
                 try self.skipUntilSemi();
             } else if (isId(self.cur, "extend") and (self.p1.kind == .ident or self.p1.kind == .dot) and self.p2.kind != .eq) {
                 _ = self.adv();
@@ -367,6 +393,7 @@ const Parser = struct {
         _ = try self.expect(.rbrace);
         return .{
             .name = name,
+            .msg_id = msg_id,
             .fields = try fields.toOwnedSlice(self.arena),
             .maps = try maps.toOwnedSlice(self.arena),
             .oneofs = try oneofs.toOwnedSlice(self.arena),
@@ -569,7 +596,7 @@ fn oneofTypeName(arena: std.mem.Allocator, m: AstMessage, name: []const u8) std.
 fn safeFieldName(arena: std.mem.Allocator, m: AstMessage, name: []const u8) std.mem.Allocator.Error![]const u8 {
     var cand = name;
     while (true) {
-        var clash = std.mem.eql(u8, cand, "_pb");
+        var clash = std.mem.eql(u8, cand, "_pb") or (m.msg_id != null and std.mem.eql(u8, cand, "msg_id"));
         for (m.nested_messages) |nm| if (std.mem.eql(u8, nm.name, cand)) {
             clash = true;
         };
@@ -796,6 +823,10 @@ fn emitMessage(idx: *const Index, reach: ?*const Reachable, strip: bool, m: AstM
         try out.w.writeAll(pb_buf.written());
         try out.ind(lvl + 1);
         try out.w.writeAll("};\n");
+    }
+    if (m.msg_id) |id| {
+        try out.ind(lvl + 1);
+        try out.w.print("pub const msg_id: u32 = {d};\n", .{id});
     }
     try out.ind(lvl);
     try out.w.writeAll("};\n");
